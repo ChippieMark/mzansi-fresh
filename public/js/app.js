@@ -1,8 +1,44 @@
-async function loadProducts() {
-    const container = document.getElementById('products');
+async function loadCategories() {
+    const categoryFilter = document.getElementById('category-filter');
 
     try {
-        const response = await fetch('/api/products');
+        const response = await fetch('/api/categories');
+
+        if (!response.ok) {
+            throw new Error('Failed to load categories');
+        }
+
+        const categories = await response.json();
+
+        categories.forEach(category => {
+            const option = document.createElement('option');
+            option.value = category.category_id;
+            option.textContent = category.category_name;
+            categoryFilter.appendChild(option);
+        });
+
+    } catch (error) {
+        console.error(error);
+    }
+}
+
+async function loadProducts() {
+    const container = document.getElementById('products');
+    const search = document.getElementById('search').value.trim();
+    const category = document.getElementById('category-filter').value;
+
+    try {
+        const params = new URLSearchParams();
+
+        if (search) {
+            params.append('search', search);
+        }
+
+        if (category) {
+            params.append('category', category);
+        }
+
+        const response = await fetch(`/api/products?${params.toString()}`);
 
         if (!response.ok) {
             throw new Error('Failed to load products');
@@ -13,7 +49,7 @@ async function loadProducts() {
         container.innerHTML = '';
 
         if (products.length === 0) {
-            container.textContent = 'No products are currently available.';
+            container.textContent = 'No products match your search or category.';
             return;
         }
 
@@ -64,4 +100,7 @@ async function loadProducts() {
     }
 }
 
-loadProducts();
+document.getElementById('search').addEventListener('input', loadProducts);
+document.getElementById('category-filter').addEventListener('change', loadProducts);
+
+loadCategories().then(loadProducts);
