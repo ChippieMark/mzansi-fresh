@@ -1,3 +1,143 @@
+let cart = [];
+
+function priceToCents(price) {
+    const parts = String(price).split('.');
+    const whole = Number(parts[0]);
+    const decimal = Number((parts[1] || '0').padEnd(2, '0').slice(0, 2));
+
+    return whole * 100 + decimal;
+}
+
+function formatMoney(cents) {
+    return (cents / 100).toFixed(2);
+}
+
+function saveCart() {
+    localStorage.setItem('mzansiCart', JSON.stringify(cart));
+}
+
+function loadCart() {
+    try {
+        const savedCart = JSON.parse(localStorage.getItem('mzansiCart'));
+
+        if (Array.isArray(savedCart)) {
+            cart = savedCart;
+        }
+    } catch (error) {
+        cart = [];
+    }
+
+    renderCart();
+}
+
+function addToCart(product) {
+    const existingItem = cart.find(
+        item => item.product_id === product.product_id
+    );
+
+    if (existingItem) {
+        if (existingItem.quantity < 99) {
+            existingItem.quantity++;
+        }
+    } else {
+        cart.push({
+            product_id: product.product_id,
+            product_name: product.product_name,
+            priceCents: priceToCents(product.price),
+            unit: product.unit,
+            quantity: 1
+        });
+    }
+
+    saveCart();
+    renderCart();
+}
+
+function updateQuantity(productId, quantity) {
+    const item = cart.find(item => item.product_id === productId);
+
+    if (!item) return;
+
+    if (quantity <= 0) {
+        removeFromCart(productId);
+        return;
+    }
+
+    item.quantity = Math.min(99, quantity);
+
+    saveCart();
+    renderCart();
+}
+
+function removeFromCart(productId) {
+    cart = cart.filter(item => item.product_id !== productId);
+
+    saveCart();
+    renderCart();
+}
+
+function renderCart() {
+    const container = document.getElementById('cart-items');
+    const subtotalElement = document.getElementById('cart-subtotal');
+    const vatElement = document.getElementById('cart-vat');
+    const totalElement = document.getElementById('cart-total');
+
+    container.innerHTML = '';
+
+    let subtotalCents = 0;
+
+    if (cart.length === 0) {
+        container.textContent = 'Your cart is empty.';
+    }
+
+    cart.forEach(item => {
+        const lineTotal = item.priceCents * item.quantity;
+        subtotalCents += lineTotal;
+
+        const row = document.createElement('div');
+        row.className = 'cart-item';
+
+        const details = document.createElement('div');
+        details.textContent =
+            `${item.product_name} - R ${formatMoney(lineTotal)}`;
+
+        const quantityControls = document.createElement('div');
+        quantityControls.className = 'cart-quantity';
+
+        const quantityInput = document.createElement('input');
+        quantityInput.type = 'number';
+        quantityInput.min = '1';
+        quantityInput.max = '99';
+        quantityInput.value = item.quantity;
+        quantityInput.setAttribute('aria-label', `Quantity for ${item.product_name}`);
+
+        quantityInput.addEventListener('change', () => {
+            updateQuantity(
+                item.product_id,
+                Number(quantityInput.value)
+            );
+        });
+
+        const removeButton = document.createElement('button');
+        removeButton.textContent = 'Remove';
+
+        removeButton.addEventListener('click', () => {
+            removeFromCart(item.product_id);
+        });
+
+        quantityControls.append(quantityInput, removeButton);
+        row.append(details, quantityControls);
+        container.appendChild(row);
+    });
+
+    const vatCents = Math.floor((subtotalCents * 15 + 50) / 100);
+    const totalCents = subtotalCents + vatCents;
+
+    subtotalElement.textContent = formatMoney(subtotalCents);
+    vatElement.textContent = formatMoney(vatCents);
+    totalElement.textContent = formatMoney(totalCents);
+}
+
 async function loadCategories() {
     const categoryFilter = document.getElementById('category-filter');
 
@@ -66,7 +206,7 @@ async function loadProducts() {
 
             const price = document.createElement('p');
             price.className = 'product-price';
-            price.textContent = `R ${Number(product.price).toFixed(2)}`;
+            price.textContent = `R ${formatMoney(priceToCents(product.price))}`;
 
             const unit = document.createElement('p');
             unit.className = 'product-unit';
@@ -85,7 +225,7 @@ async function loadProducts() {
                 button.textContent = 'Add to cart';
 
                 button.addEventListener('click', () => {
-                    alert(`${product.product_name} selected!`);
+                    addToCart(product);
                 });
 
                 card.appendChild(button);
@@ -96,11 +236,13 @@ async function loadProducts() {
 
     } catch (error) {
         console.error(error);
-        container.textContent = 'Sorry, we could not load the products. Please try again.';
+        container.textContent =
+            'Sorry, we could not load the products. Please try again.';
     }
 }
 
 document.getElementById('search').addEventListener('input', loadProducts);
 document.getElementById('category-filter').addEventListener('change', loadProducts);
 
+loadCart();
 loadCategories().then(loadProducts);

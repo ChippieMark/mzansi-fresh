@@ -123,3 +123,47 @@ footer {
         grid-template-columns: 1fr;
     }
 }
+#cart {
+    background: white;
+    padding: 20px;
+    margin-top: 35px;
+    border-radius: 10px;
+    border: 1px solid #e2e7df;
+}
+
+#cart h2 {
+    color: #246b3c;
+    margin-bottom: 15px;
+}
+
+.cart-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid #eee;
+    flex-wrap: wrap;
+}
+
+.cart-item button {
+    padding: 6px 10px;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.cart-summary {
+    margin-top: 20px;
+    line-height: 2;
+}
+
+.cart-summary h3 {
+    color: #246b3c;
+}
+
+.cart-quantity {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
