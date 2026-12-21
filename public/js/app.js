@@ -1,0 +1,240 @@
+let cart = [];
+
+function priceToCents(price) {
+    const parts = String(price).split('.');
+    const whole = Number(parts[0]);
+    const decimal = Number((parts[1] || '0').padEnd(2, '0').slice(0, 2));
+
+    return whole * 100 + decimal;
+}
+
+function formatMoney(cents) {
+    return (cents / 100).toFixed(2);
+}
+
+function saveCart() {
+    localStorage.setItem('mzansiCart', JSON.stringify(cart));
+}
+
+function loadCart() {
+    try {
+        const savedCart = JSON.parse(localStorage.getItem('mzansiCart'));
+
+        if (Array.isArray(savedCart)) {
+            cart = savedCart;
+        }
+    } catch (error) {
+        cart = [];
+    }
+
+    renderCart();
+}
+
+function addToCart(product) {
+    const existingItem = cart.find(
+        item => item.product_id === product.product_id
+    );
+
+    if (existingItem) {
+        if (existingItem.quantity < 99) {
+            existingItem.quantity++;
+        }
+    } else {
+        cart.push({
+            product_id: product.product_id,
+            product_name: product.product_name,
+            priceCents: priceToCents(product.price),
+            unit: product.unit,
+            quantity: 1
+        });
+    }
+
+    saveCart();
+    renderCart();
+}
+
+function updateQuantity(productId, quantity) {
+    window.updateCartQuantity(cart, productId, quantity);
+
+    saveCart();
+    renderCart();
+
+}
+
+function removeFromCart(productId) {
+    cart = cart.filter(item => item.product_id !== productId);
+
+    saveCart();
+    renderCart();
+}
+
+function renderCart() {
+    const container = document.getElementById('cart-items');
+    const subtotalElement = document.getElementById('cart-subtotal');
+    const vatElement = document.getElementById('cart-vat');
+    const totalElement = document.getElementById('cart-total');
+
+    container.innerHTML = '';
+
+    let subtotalCents = 0;
+
+    if (cart.length === 0) {
+        container.textContent = 'Your cart is empty.';
+    }
+
+    cart.forEach(item => {
+        const lineTotal = item.priceCents * item.quantity;
+        subtotalCents += lineTotal;
+
+        const row = document.createElement('div');
+        row.className = 'cart-item';
+
+        const details = document.createElement('div');
+        details.textContent =
+            `${item.product_name} - R ${formatMoney(lineTotal)}`;
+
+        const quantityControls = document.createElement('div');
+        quantityControls.className = 'cart-quantity';
+
+        const quantityInput = document.createElement('input');
+        quantityInput.type = 'number';
+        quantityInput.min = '1';
+        quantityInput.max = '99';
+        quantityInput.value = item.quantity;
+        quantityInput.setAttribute('aria-label', `Quantity for ${item.product_name}`);
+
+        quantityInput.addEventListener('change', () => {
+            updateQuantity(
+                item.product_id,
+                Number(quantityInput.value)
+            );
+        });
+
+        const removeButton = document.createElement('button');
+        removeButton.textContent = 'Remove';
+
+        removeButton.addEventListener('click', () => {
+            removeFromCart(item.product_id);
+        });
+
+        quantityControls.append(quantityInput, removeButton);
+        row.append(details, quantityControls);
+        container.appendChild(row);
+    });
+
+    const vatCents = Math.floor((subtotalCents * 15 + 50) / 100);
+    const totalCents = subtotalCents + vatCents;
+
+    subtotalElement.textContent = formatMoney(subtotalCents);
+    vatElement.textContent = formatMoney(vatCents);
+    totalElement.textContent = formatMoney(totalCents);
+}
+
+async function loadCategories() {
+    const categoryFilter = document.getElementById('category-filter');
+
+    try {
+        const response = await fetch('/api/categories');
+
+        if (!response.ok) {
+            throw new Error('Failed to load categories');
+        }
+
+        const categories = await response.json();
+
+        categories.forEach(category => {
+            const option = document.createElement('option');
+            option.value = category.category_id;
+            option.textContent = category.category_name;
+            categoryFilter.appendChild(option);
+        });
+
+    } catch (error) {
+        console.error(error);
+    }
+}
+
+async function loadProducts() {
+    const container = document.getElementById('products');
+    const search = document.getElementById('search').value.trim();
+    const category = document.getElementById('category-filter').value;
+
+    try {
+        const params = new URLSearchParams();
+
+        if (search) {
+            params.append('search', search);
+        }
+
+        if (category) {
+            params.append('category', category);
+        }
+
+        const response = await fetch(`/api/products?${params.toString()}`);
+
+        if (!response.ok) {
+            throw new Error('Failed to load products');
+        }
+
+        const products = await response.json();
+
+        container.innerHTML = '';
+
+        if (products.length === 0) {
+            container.textContent = 'No products match your search or category.';
+            return;
+        }
+
+        products.forEach(product => {
+            const card = document.createElement('div');
+            card.className = 'product-card';
+
+            const name = document.createElement('h3');
+            name.textContent = product.product_name;
+
+            const category = document.createElement('p');
+            category.className = 'product-category';
+            category.textContent = product.category_name;
+
+            const price = document.createElement('p');
+            price.className = 'product-price';
+            price.textContent = `R ${formatMoney(priceToCents(product.price))}`;
+
+            const unit = document.createElement('p');
+            unit.className = 'product-unit';
+            unit.textContent = product.unit;
+
+            card.append(name, category, price, unit);
+
+            if (product.stock_quantity <= 0) {
+                const soldOut = document.createElement('p');
+                soldOut.className = 'sold-out';
+                soldOut.textContent = 'Sold out';
+
+                card.appendChild(soldOut);
+            } else {
+                const button = document.createElement('button');
+                button.textContent = 'Add to cart';
+
+                button.addEventListener('click', () => {
+                    addToCart(product);
+                });
+
+                card.appendChild(button);
+            }
+
+            container.appendChild(card);
+        });
+
+    } catch (error) {
+        console.error(error);
+        container.textContent =
+            'Sorry, we could not load the products. Please try again.';
+    }
+}
+
+document.getElementById('search').addEventListener('input', loadProducts);
+document.getElementById('category-filter').addEventListener('change', loadProducts);
+
+loadCart();
+loadCategories().then(loadProducts);
