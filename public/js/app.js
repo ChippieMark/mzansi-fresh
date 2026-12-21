@@ -54,19 +54,11 @@ function addToCart(product) {
 }
 
 function updateQuantity(productId, quantity) {
-    const item = cart.find(item => item.product_id === productId);
-
-    if (!item) return;
-
-    if (quantity <= 0) {
-        removeFromCart(productId);
-        return;
-    }
-
-    item.quantity = Math.min(99, quantity);
+    window.updateCartQuantity(cart, productId, quantity);
 
     saveCart();
     renderCart();
+
 }
 
 function removeFromCart(productId) {
