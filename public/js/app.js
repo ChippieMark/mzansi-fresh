@@ -12,8 +12,25 @@ function formatMoney(cents) {
     return (cents / 100).toFixed(2);
 }
 
+function calculateCartTotals() {
+    const subtotalCents = cart.reduce(
+        (total, item) => total + (item.priceCents * item.quantity),
+        0
+    );
+
+    const vatCents = Math.floor((subtotalCents * 15 + 50) / 100);
+    const totalCents = subtotalCents + vatCents;
+
+    return { subtotalCents, vatCents, totalCents };
+}
+
 function saveCart() {
     localStorage.setItem('mzansiCart', JSON.stringify(cart));
+} 
+
+function updateCartDisplay() {
+    saveCart();
+    renderCart();
 }
 
 function loadCart() {
@@ -49,23 +66,20 @@ function addToCart(product) {
         });
     }
 
-    saveCart();
-    renderCart();
+    updateCartDisplay();
 }
 
 function updateQuantity(productId, quantity) {
     window.updateCartQuantity(cart, productId, quantity);
 
-    saveCart();
-    renderCart();
+    updateCartDisplay();
 
 }
 
 function removeFromCart(productId) {
     cart = cart.filter(item => item.product_id !== productId);
 
-    saveCart();
-    renderCart();
+    updateCartDisplay();
 }
 
 function renderCart() {
@@ -76,7 +90,6 @@ function renderCart() {
 
     container.innerHTML = '';
 
-    let subtotalCents = 0;
 
     if (cart.length === 0) {
         container.textContent = 'Your cart is empty.';
@@ -84,7 +97,7 @@ function renderCart() {
 
     cart.forEach(item => {
         const lineTotal = item.priceCents * item.quantity;
-        subtotalCents += lineTotal;
+        
 
         const row = document.createElement('div');
         row.className = 'cart-item';
@@ -122,8 +135,7 @@ function renderCart() {
         container.appendChild(row);
     });
 
-    const vatCents = Math.floor((subtotalCents * 15 + 50) / 100);
-    const totalCents = subtotalCents + vatCents;
+    const { subtotalCents, vatCents, totalCents } = calculateCartTotals();
 
     subtotalElement.textContent = formatMoney(subtotalCents);
     vatElement.textContent = formatMoney(vatCents);
