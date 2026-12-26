@@ -250,3 +250,61 @@ document.getElementById('category-filter').addEventListener('change', loadProduc
 
 loadCart();
 loadCategories().then(loadProducts);
+document.getElementById('checkout-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+
+    const message = document.getElementById('checkout-message');
+    const submitButton = event.target.querySelector('button[type="submit"]');
+
+    if (cart.length === 0) {
+        message.textContent = 'Your cart is empty. Please add products first.';
+        return;
+    }
+
+    const name = document.getElementById('customer-name').value.trim();
+    const phone = document.getElementById('customer-phone').value.trim();
+    const address = document.getElementById('delivery-address').value.trim();
+
+    const items = cart.map(item => ({
+        product_id: item.product_id,
+        quantity: item.quantity
+    }));
+
+    submitButton.disabled = true;
+    message.textContent = 'Placing your order...';
+
+    try {
+        const response = await fetch('/api/orders', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                name,
+                phone,
+                address,
+                items
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.error || 'Could not place your order.');
+        }
+
+        cart = [];
+        localStorage.removeItem('mzansiCart');
+        renderCart();
+
+        event.target.reset();
+
+        message.textContent =
+            `Thank you! Your order was placed successfully. Your order number is #${result.orderId}.`;
+
+    } catch (error) {
+        message.textContent = error.message;
+    } finally {
+        submitButton.disabled = false;
+    }
+});

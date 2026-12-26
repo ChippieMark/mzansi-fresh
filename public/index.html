@@ -45,6 +45,39 @@
                 <h3>Total (incl. VAT): R <span id="cart-total">0.00</span></h3>
             </div>
         </section>
+        <section id="checkout">
+    <h2>Checkout</h2>
+    <p>Enter your details to place your order.</p>
+
+    <form id="checkout-form">
+        <label for="customer-name">Full Name</label>
+        <input
+            type="text"
+            id="customer-name"
+            required
+            minlength="2"
+        >
+
+        <label for="customer-phone">Cellphone Number</label>
+        <input
+            type="tel"
+            id="customer-phone"
+            required
+            minlength="10"
+        >
+
+        <label for="delivery-address">Delivery Address</label>
+        <textarea
+            id="delivery-address"
+            required
+            minlength="5"
+        ></textarea>
+
+        <button type="submit">Place Order</button>
+    </form>
+
+    <div id="checkout-message" role="status"></div>
+</section>
 
     </main>
 
