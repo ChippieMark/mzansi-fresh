@@ -1,11 +1,33 @@
+require('dotenv').config();
+
 const express = require('express');
 const path = require('path');
+const session = require('express-session');
+const bcrypt = require('bcrypt');
 const db = require('./config/db');
 
 const app = express();
-const PORT = 3000;
+const PORT = process.env.PORT || 3000;
+
+if (!process.env.SESSION_SECRET) {
+    throw new Error('SESSION_SECRET is missing from the .env file.');
+}
 
 app.use(express.json());
+app.use(express.urlencoded({ extended: false }));
+
+app.use(session({
+    secret: process.env.SESSION_SECRET,
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+        httpOnly: true,
+        sameSite: 'strict',
+        secure: process.env.NODE_ENV === 'production',
+        maxAge: 1000 * 60 * 60
+    }
+}));
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.get('/api/categories', async (req, res) => {
@@ -176,6 +198,88 @@ app.post('/api/orders', async (req, res) => {
     } finally {
         connection.release();
     }
+});
+
+function requireAdmin(req, res, next) {
+    if (req.session && req.session.isAdmin) {
+        return next();
+    }
+
+    res.redirect('/admin/login');
+}
+
+// Display login page
+app.get('/admin/login', (req, res) => {
+    if (req.session.isAdmin) {
+        return res.redirect('/admin/dashboard');
+    }
+
+    res.sendFile(path.join(__dirname, 'views', 'admin-login.html'));
+});
+
+// Process login
+app.post('/admin/login', async (req, res) => {
+    const { username, password } = req.body;
+
+    if (
+        typeof username !== 'string' ||
+        typeof password !== 'string' ||
+        !process.env.ADMIN_USERNAME ||
+        !process.env.ADMIN_PASSWORD_HASH
+    ) {
+        return res.status(400).send('Invalid login details.');
+    }
+
+    try {
+        const passwordMatches = await bcrypt.compare(
+            password,
+            process.env.ADMIN_PASSWORD_HASH
+        );
+
+        if (
+            username !== process.env.ADMIN_USERNAME ||
+            !passwordMatches
+        ) {
+            return res.status(401).send('Incorrect username or password.');
+        }
+
+        req.session.regenerate((error) => {
+            if (error) {
+                return res.status(500).send('Could not start your session.');
+            }
+
+            req.session.isAdmin = true;
+
+            req.session.save((saveError) => {
+                if (saveError) {
+                    return res.status(500).send('Could not save your session.');
+                }
+
+                res.redirect('/admin/dashboard');
+            });
+        });
+
+    } catch (error) {
+        console.error('Admin login error:', error);
+        res.status(500).send('Login failed. Please try again.');
+    }
+});
+
+// Protected admin dashboard
+app.get('/admin/dashboard', requireAdmin, (req, res) => {
+    res.sendFile(path.join(__dirname, 'views', 'admin-dashboard.html'));
+});
+
+// Admin logout
+app.post('/admin/logout', requireAdmin, (req, res) => {
+    req.session.destroy((error) => {
+        if (error) {
+            return res.status(500).send('Could not log out.');
+        }
+
+        res.clearCookie('connect.sid');
+        res.redirect('/admin/login');
+    });
 });
 
 app.listen(PORT, () => {
