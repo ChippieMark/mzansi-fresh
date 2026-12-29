@@ -10,6 +10,28 @@
         <h1>Mzansi Fresh Admin Dashboard</h1>
 
         <p>Welcome to the admin area.</p>
+        <h2>Customer Orders</h2>
+
+<table border="1" cellpadding="8">
+    <thead>
+        <tr>
+            <th>Order Number</th>
+            <th>Customer</th>
+            <th>Phone</th>
+            <th>Delivery Address</th>
+            <th>Delivery Date</th>
+            <th>Delivery Slot</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+    <tbody id="orders-table-body">
+        <tr>
+            <td colspan="7">Loading orders...</td>
+        </tr>
+    </tbody>
+</table>
+
+<script src="/js/admin.js"></script>
 
         <form action="/admin/logout" method="POST">
             <button type="submit">Log Out</button>

@@ -52,3 +52,11 @@ CREATE TABLE order_items (
     CHECK (quantity > 0),
     CHECK (unit_price_at_purchase >= 0)
 );
+
+CREATE TABLE delivery_slot_capacity (
+    delivery_date DATE NOT NULL,
+    delivery_slot VARCHAR(50) NOT NULL,
+    booked_orders INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (delivery_date, delivery_slot),
+    CHECK (booked_orders >= 0 AND booked_orders <= 5)
+);

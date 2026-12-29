@@ -84,9 +84,86 @@ app.get('/api/products', async (req, res) => {
         res.status(500).json({ error: 'Could not load products.' });
     }
 });
-app.post('/api/orders', async (req, res) => {
-    const { name, phone, address, items } = req.body;
+app.get('/api/delivery-slots', async (req, res) => {
+    try {
+        const { date } = req.query;
 
+        if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+            return res.status(400).json({
+                error: 'Please provide a valid delivery date.'
+            });
+        }
+
+        const selectedDate = new Date(`${date}T00:00:00Z`);
+
+        if (
+            selectedDate.toISOString().slice(0, 10) !== date ||
+            selectedDate.getUTCDay() === 0
+        ) {
+            return res.json([]);
+        }
+
+        const now = new Date();
+
+        const today = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Africa/Johannesburg',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        }).format(now);
+
+        if (date < today) {
+            return res.json([]);
+        }
+
+        const currentTime = new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'Africa/Johannesburg',
+            hour: '2-digit',
+            minute: '2-digit',
+            hourCycle: 'h23'
+        }).format(now);
+
+        const slots = [
+            '08:00-10:00',
+            '10:00-12:00',
+            '12:00-14:00',
+            '14:00-16:00',
+            '16:00-18:00'
+        ];
+
+        const [bookings] = await db.query(
+            `SELECT delivery_slot, booked_orders
+             FROM delivery_slot_capacity
+             WHERE delivery_date = ?`,
+            [date]
+        );
+
+        const availableSlots = slots.filter(slot => {
+            const startTime = slot.split('-')[0];
+            const booking = bookings.find(
+                item => item.delivery_slot === slot
+            );
+
+            const bookedOrders = booking ? booking.booked_orders : 0;
+
+            return (
+                bookedOrders < 5 &&
+                (date !== today || startTime > currentTime)
+            );
+        });
+
+        res.json(availableSlots);
+
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            error: 'Could not load delivery slots.'
+        });
+    }
+});
+app.post('/api/orders', async (req, res) => {
+    const { name, phone, address, deliveryDate, deliverySlot, items } = req.body;
     if (
         typeof name !== 'string' ||
         typeof phone !== 'string' ||
@@ -102,11 +179,66 @@ app.post('/api/orders', async (req, res) => {
             error: 'Please provide valid customer details and cart items.'
         });
     }
+const allowedSlots = [
+    '08:00-10:00',
+    '10:00-12:00',
+    '12:00-14:00',
+    '14:00-16:00',
+    '16:00-18:00'
+];
 
+const selectedDate = new Date(`${deliveryDate}T00:00:00Z`);
+
+if (
+    typeof deliveryDate !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(deliveryDate) ||
+    Number.isNaN(selectedDate.getTime()) ||
+    selectedDate.toISOString().slice(0, 10) !== deliveryDate ||
+    selectedDate.getUTCDay() === 0 ||
+    !allowedSlots.includes(deliverySlot)
+) {
+    return res.status(400).json({
+        error: 'Please select a valid delivery date and time slot.'
+    });
+}
+
+const now = new Date();
+
+const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Johannesburg'
+}).format(now);
+
+const currentTime = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Africa/Johannesburg',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23'
+}).format(now);
+
+if (
+    deliveryDate < today ||
+    (deliveryDate === today && deliverySlot.split('-')[0] <= currentTime)
+) {
+    return res.status(400).json({
+        error: 'Please choose a future delivery time slot.'
+    });
+}
     const connection = await db.getConnection();
 
     try {
         await connection.beginTransaction();
+        const [reservation] = await connection.query(
+    `INSERT INTO delivery_slot_capacity
+     (delivery_date, delivery_slot, booked_orders)
+     VALUES (?, ?, 1)
+     ON DUPLICATE KEY UPDATE
+     booked_orders = IF(booked_orders < 5, booked_orders + 1, booked_orders)`,
+    [deliveryDate, deliverySlot]
+);
+
+if (reservation.affectedRows === 0) {
+    throw new Error('Sorry, this delivery slot is full. Please choose another slot.');
+}
 
         const nameParts = name.trim().split(/\s+/);
 
@@ -127,9 +259,14 @@ app.post('/api/orders', async (req, res) => {
         );
 
         const [orderResult] = await connection.query(
-            `INSERT INTO orders (customer_id, order_status)
-             VALUES (?, 'Pending')`,
-            [customerResult.insertId]
+            `INSERT INTO orders
+ (customer_id, delivery_date, delivery_slot, order_status)
+ VALUES (?, ?, ?, 'Pending')`,
+[
+    customerResult.insertId,
+    deliveryDate,
+    deliverySlot
+]
         );
 
         const orderId = orderResult.insertId;
@@ -265,6 +402,36 @@ app.post('/admin/login', async (req, res) => {
     }
 });
 
+// Get orders for the admin dashboard
+app.get('/api/admin/orders', requireAdmin, async (req, res) => {
+    try {
+        const [orders] = await db.query(
+            `SELECT
+                orders.order_id,
+                customers.first_name,
+                customers.last_name,
+                customers.phone,
+                customers.delivery_address,
+                orders.delivery_date,
+                orders.delivery_slot,
+                orders.order_status,
+                orders.order_date
+             FROM orders
+             JOIN customers
+                ON orders.customer_id = customers.customer_id
+             ORDER BY orders.order_date DESC`
+        );
+
+        res.json(orders);
+
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            error: 'Could not load orders.'
+        });
+    }
+});
 // Protected admin dashboard
 app.get('/admin/dashboard', requireAdmin, (req, res) => {
     res.sendFile(path.join(__dirname, 'views', 'admin-dashboard.html'));

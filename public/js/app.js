@@ -247,7 +247,55 @@ async function loadProducts() {
 
 document.getElementById('search').addEventListener('input', loadProducts);
 document.getElementById('category-filter').addEventListener('change', loadProducts);
+const deliveryDateInput = document.getElementById('delivery-date');
+const deliverySlotSelect = document.getElementById('delivery-slot');
 
+// Prevent customers from selecting past dates.
+const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Johannesburg'
+}).format(new Date());
+
+deliveryDateInput.min = today;
+
+async function loadDeliverySlots() {
+    const date = deliveryDateInput.value;
+
+    deliverySlotSelect.innerHTML =
+        '<option value="">Choose a delivery slot</option>';
+
+    if (!date) return;
+
+    try {
+        const response = await fetch(
+            `/api/delivery-slots?date=${encodeURIComponent(date)}`
+        );
+
+        const slots = await response.json();
+
+        if (!response.ok) {
+            throw new Error('Could not load delivery slots.');
+        }
+
+        if (slots.length === 0) {
+            deliverySlotSelect.innerHTML =
+                '<option value="">No available slots for this date</option>';
+            return;
+        }
+
+        slots.forEach(slot => {
+            const option = document.createElement('option');
+            option.value = slot;
+            option.textContent = slot;
+            deliverySlotSelect.appendChild(option);
+        });
+
+    } catch (error) {
+        deliverySlotSelect.innerHTML =
+            '<option value="">Could not load slots. Please try again.</option>';
+    }
+}
+
+deliveryDateInput.addEventListener('change', loadDeliverySlots);
 loadCart();
 loadCategories().then(loadProducts);
 document.getElementById('checkout-form').addEventListener('submit', async (event) => {
@@ -264,7 +312,12 @@ document.getElementById('checkout-form').addEventListener('submit', async (event
     const name = document.getElementById('customer-name').value.trim();
     const phone = document.getElementById('customer-phone').value.trim();
     const address = document.getElementById('delivery-address').value.trim();
-
+const deliveryDate = deliveryDateInput.value;
+const deliverySlot = deliverySlotSelect.value;
+if (!deliveryDate || !deliverySlot) {
+    message.textContent = 'Please select a delivery date and time slot.';
+    return;
+}
     const items = cart.map(item => ({
         product_id: item.product_id,
         quantity: item.quantity
@@ -280,11 +333,13 @@ document.getElementById('checkout-form').addEventListener('submit', async (event
                 'Content-Type': 'application/json'
             },
             body: JSON.stringify({
-                name,
-                phone,
-                address,
-                items
-            })
+    name,
+    phone,
+    address,
+    deliveryDate,
+    deliverySlot,
+    items
+})
         });
 
         const result = await response.json();
