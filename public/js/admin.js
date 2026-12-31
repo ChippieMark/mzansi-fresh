@@ -1,21 +1,25 @@
-async function loadAdminOrders() {
+let currentPage = 1;
+
+async function loadAdminOrders(page = 1) {
     const tableBody = document.getElementById('orders-table-body');
 
     try {
-        const response = await fetch('/api/admin/orders');
+        const response = await fetch(`/api/admin/orders?page=${page}`);
 
         if (!response.ok) {
             throw new Error('Could not load orders.');
         }
 
-        const orders = await response.json();
+        const data = await response.json();
+        const orders = data.orders;
+
+        currentPage = data.page;
 
         tableBody.innerHTML = '';
 
         if (orders.length === 0) {
             tableBody.innerHTML =
                 '<tr><td colspan="7">No orders found.</td></tr>';
-            return;
         }
 
         orders.forEach(order => {
@@ -42,6 +46,15 @@ async function loadAdminOrders() {
             tableBody.appendChild(row);
         });
 
+        document.getElementById('pagination-info').textContent =
+            `Page ${data.page} of ${data.totalPages}`;
+
+        document.getElementById('previous-page').disabled =
+            data.page <= 1;
+
+        document.getElementById('next-page').disabled =
+            data.page >= data.totalPages;
+
     } catch (error) {
         tableBody.innerHTML =
             '<tr><td colspan="7">Could not load orders.</td></tr>';
@@ -49,5 +62,13 @@ async function loadAdminOrders() {
         console.error(error);
     }
 }
+
+document.getElementById('previous-page').addEventListener('click', () => {
+    loadAdminOrders(currentPage - 1);
+});
+
+document.getElementById('next-page').addEventListener('click', () => {
+    loadAdminOrders(currentPage + 1);
+});
 
 loadAdminOrders();

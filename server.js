@@ -405,6 +405,14 @@ app.post('/admin/login', async (req, res) => {
 // Get orders for the admin dashboard
 app.get('/api/admin/orders', requireAdmin, async (req, res) => {
     try {
+        const page = Math.max(
+            1,
+            Number.parseInt(req.query.page, 10) || 1
+        );
+
+        const limit = 20;
+        const offset = (page - 1) * limit;
+
         const [orders] = await db.query(
             `SELECT
                 orders.order_id,
@@ -419,10 +427,24 @@ app.get('/api/admin/orders', requireAdmin, async (req, res) => {
              FROM orders
              JOIN customers
                 ON orders.customer_id = customers.customer_id
-             ORDER BY orders.order_date DESC`
+             ORDER BY orders.order_date DESC
+             LIMIT ? OFFSET ?`,
+            [limit, offset]
         );
 
-        res.json(orders);
+        const [count] = await db.query(
+            'SELECT COUNT(*) AS total FROM orders'
+        );
+
+        const total = count[0].total;
+
+        res.json({
+            orders,
+            page,
+            limit,
+            total,
+            totalPages: Math.ceil(total / limit)
+        });
 
     } catch (error) {
         console.error(error);
@@ -432,6 +454,8 @@ app.get('/api/admin/orders', requireAdmin, async (req, res) => {
         });
     }
 });
+    
+
 // Protected admin dashboard
 app.get('/admin/dashboard', requireAdmin, (req, res) => {
     res.sendFile(path.join(__dirname, 'views', 'admin-dashboard.html'));
